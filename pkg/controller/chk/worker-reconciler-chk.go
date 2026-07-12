@@ -98,11 +98,14 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *apiChk.ClickHouseKee
 	}
 
 	w.markReconcileStart(ctx, new)
+	w.a.M(new).F().Info("CHK-DBG:1 after markReconcileStart, ctxDone=%v", util.IsContextDone(ctx))
 	w.prepareMonitoring(new)
 	w.setHostStatusesPreliminary(ctx, new)
+	w.a.M(new).F().Info("CHK-DBG:2 after setHostStatusesPreliminary, ctxDone=%v", util.IsContextDone(ctx))
 
 	if err := w.reconcile(ctx, new); err != nil {
 		// Something went wrong
+		w.a.M(new).F().Info("CHK-DBG:3 reconcile() returned ERROR: %v", err)
 		w.a.WithEvent(new, a.EventActionReconcile, a.EventReasonReconcileFailed).
 			WithError(new).
 			M(new).F().
@@ -114,8 +117,10 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *apiChk.ClickHouseKee
 		}
 	} else {
 		// Reconcile successful
+		w.a.M(new).F().Info("CHK-DBG:4 reconcile() returned nil, ctxDone=%v", util.IsContextDone(ctx))
 		// Post-process added items
 		if util.IsContextDone(ctx) {
+			w.a.M(new).F().Info("CHK-DBG:5 CONTEXT DONE before finalize - aborting post-process (this is why it never completes)")
 			log.V(1).Info("Reconcile is aborted. CR post-process: %s ", new.GetName())
 			return nil
 		}
@@ -123,7 +128,9 @@ func (w *worker) reconcileCR(ctx context.Context, old, new *apiChk.ClickHouseKee
 		w.clean(ctx, new)
 		w.addToMonitoring(new)
 		w.waitForIPAddresses(ctx, new)
+		w.a.M(new).F().Info("CHK-DBG:6 about to finalizeReconcileAndMarkCompleted")
 		w.finalizeReconcileAndMarkCompleted(ctx, new)
+		w.a.M(new).F().Info("CHK-DBG:7 finalize DONE")
 
 		metrics.CRReconcilesCompleted(ctx, new)
 		metrics.CRReconcilesTimings(ctx, new, time.Since(startTime).Seconds())
