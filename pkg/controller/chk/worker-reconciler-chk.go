@@ -287,7 +287,14 @@ func (w *worker) reconcileCRAuxObjectsPreliminaryDomain(ctx context.Context, cr 
 	case cr.HostsCount() > cr.GetAncestor().HostsCount():
 		d = 30 * time.Second
 	default:
-		d = 10 * time.Second
+		// Same size: no Raft membership change, so there is nothing to wait for.
+		// This branch runs on EVERY steady-state reconcile, and since reconcileCR
+		// always reaches finalize, a blanket wait here pins the CR at status
+		// InProgress for its whole duration each cycle — so it is observed as
+		// InProgress ~100% of the time even though the keeper is healthy and the
+		// reconcile completes. The CHI controller has no such wait and settles at
+		// Completed. Return early to match that behavior.
+		return nil
 	}
 	util.WaitContextDoneOrTimeout(ctx, d)
 	return nil
