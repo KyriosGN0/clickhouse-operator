@@ -261,14 +261,20 @@ func (w *worker) reconcileCRAuxObjectsPreliminary(ctx context.Context, cr *apiCh
 func (w *worker) reconcileCRAuxObjectsPreliminaryDomain(ctx context.Context, cr *apiChk.ClickHouseKeeperInstallation) error {
 	switch {
 	case cr.HostsCount() < cr.GetAncestor().HostsCount():
-		// Downscale
+		// Downscale: allow Raft membership to settle after removing a node
 		time.Sleep(120 * time.Second)
 	case cr.HostsCount() > cr.GetAncestor().HostsCount():
-		// Upscale
+		// Upscale: allow Raft membership to settle after adding a node
 		time.Sleep(30 * time.Second)
 	default:
-		// Same size
-		time.Sleep(10 * time.Second)
+		// Same size: no Raft membership change, so there is nothing to wait for.
+		// A blanket sleep here runs on EVERY steady-state reconcile. Because the CHK
+		// reconcile re-runs on every watch event (HasReconcileWork stays true) and
+		// runs with context.TODO() so it always reaches finalize, this sleep keeps
+		// the CR pinned at status InProgress for its whole duration each cycle, so it
+		// is observed as InProgress ~100% of the time even though the keeper is healthy
+		// and the reconcile does complete. The CHI controller has no such sleep and
+		// settles at Completed. Omit it to match that behavior.
 	}
 	return nil
 }
